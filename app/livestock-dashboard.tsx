@@ -64,9 +64,10 @@ type ExpenseRecord = { id: string; category: string; amount: number; expenseDate
 type SaleRecord = { id: string; saleDate: string; salePrice: number; saleWeightKg: number | null; buyerName: string | null; buyerPhone: string | null; notes: string | null };
 type Attachment = { id: string; fileName: string; category: string; fileUrl: string };
 type AnimalDetail = { animal: Animal; weights: WeightRecord[]; health: HealthRecord[]; expenses: ExpenseRecord[]; sales: SaleRecord[]; attachments: Attachment[] };
-type TeamUser = { id: string; email: string; displayName: string; role: "owner" | "staff"; active: boolean; lastSeenAt: string; createdAt: string };
+type AppRole = "owner" | "editor" | "staff";
+type TeamUser = { id: string; email: string; displayName: string; role: AppRole; active: boolean; lastSeenAt: string; createdAt: string };
 type AppUser = TeamUser;
-type StaffInvitation = { id: string; email: string; displayName: string | null; active: boolean; createdAt: string; updatedAt: string; expiresAt: string; acceptedAt: string | null };
+type StaffInvitation = { id: string; email: string; displayName: string | null; role: "editor" | "staff"; active: boolean; createdAt: string; updatedAt: string; expiresAt: string; acceptedAt: string | null };
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -78,7 +79,7 @@ const formatPKR = (value: number | null | undefined) => value == null ? "—" : 
 const formatDate = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("en-PK", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(`${value.slice(0, 10)}T00:00:00`)) : "—";
 const shortName = (value: string) => value.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U";
 
-export function LivestockDashboard({ identity }: { identity: { displayName: string; email: string; role: "owner" | "staff" } }) {
+export function LivestockDashboard({ identity }: { identity: { displayName: string; email: string; role: AppRole } }) {
   const [view, setView] = useState<View>("dashboard");
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [user, setUser] = useState<AppUser | null>(null);
@@ -190,7 +191,8 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
   }
 
   const displayIdentity = user?.displayName ?? identity.displayName;
-  const isOwner = (user?.role ?? identity.role) === "owner";
+  const currentRole = user?.role ?? identity.role;
+  const canEdit = currentRole === "owner" || currentRole === "editor";
   const viewCopy = {
     dashboard: ["Farm overview", "Your livestock records at a glance"],
     animals: ["Animal records", "Search and open any animal’s complete history"],
@@ -233,7 +235,7 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
         </button>
         <div className="sidebar-user">
           <span className="avatar">{shortName(displayIdentity)}</span>
-          <span><strong>{displayIdentity}</strong><small>{user?.role === "owner" ? "Farm owner" : "Staff member"}</small></span>
+          <span><strong>{displayIdentity}</strong><small>{currentRole === "owner" ? "Farm owner" : currentRole === "editor" ? "Farm editor" : "Staff member"}</small></span>
           <a href="/logout" title="Sign out"><LogOut /></a>
         </div>
       </aside>
@@ -248,29 +250,29 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
           <div className="topbar-actions">
             <button className="mobile-profile" aria-label="Account">{shortName(displayIdentity)}</button>
             {animals.length > 0 && <Button className="report-top-button" variant="outline" onClick={() => downloadReport()}><FileDown /><span>PDF report</span></Button>}
-            {isOwner && <AddAnimalDialog onCreated={() => { loadAnimals(); setView("animals"); }} />}
+            {canEdit && <AddAnimalDialog onCreated={() => { loadAnimals(); setView("animals"); }} />}
           </div>
         </header>
 
         {view === "dashboard" && (
-          <DashboardView loading={loading} summary={summary} animals={animals.slice(0, 6)} canEdit={isOwner} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onViewAll={() => setView("animals")} onReports={() => setView("reports")} onDownload={() => downloadReport()} />
+          <DashboardView loading={loading} summary={summary} animals={animals.slice(0, 6)} canEdit={canEdit} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onViewAll={() => setView("animals")} onReports={() => setView("reports")} onDownload={() => downloadReport()} />
         )}
         {view === "animals" && (
-          <AnimalsView loading={loading} animals={filteredAnimals} canEdit={isOwner} query={query} setQuery={setQuery} species={species} setSpecies={setSpecies} status={status} setStatus={setStatus} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onDownload={() => downloadReport(filteredAnimals, "Filtered livestock records")} />
+          <AnimalsView loading={loading} animals={filteredAnimals} canEdit={canEdit} query={query} setQuery={setQuery} species={species} setSpecies={setSpecies} status={status} setStatus={setStatus} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onDownload={() => downloadReport(filteredAnimals, "Filtered livestock records")} />
         )}
-        {view === "reports" && <ReportsView loading={loading} animals={animals} summary={summary} canBackup={isOwner} onDownload={() => downloadReport()} onBackup={downloadBackup} onInstall={installApp} />}
+        {view === "reports" && <ReportsView loading={loading} animals={animals} summary={summary} canBackup={canEdit} onDownload={() => downloadReport()} onBackup={downloadBackup} onInstall={installApp} />}
         {view === "team" && <TeamView currentUser={user} team={team} invitations={invitations} onRefresh={loadTeam} />}
       </main>
 
-      <nav className={isOwner ? "mobile-nav" : "mobile-nav read-only"} aria-label="Mobile navigation">
+      <nav className={canEdit ? "mobile-nav" : "mobile-nav read-only"} aria-label="Mobile navigation">
         <NavButton active={view === "dashboard"} icon={<Home />} label="Overview" onClick={() => setView("dashboard")} />
         <NavButton active={view === "animals"} icon={<Beef />} label="Animals" onClick={() => setView("animals")} />
-        {isOwner && <button className="mobile-add" onClick={() => document.getElementById("add-animal-trigger")?.click()} aria-label="Add animal"><PackagePlus /></button>}
+        {canEdit && <button className="mobile-add" onClick={() => document.getElementById("add-animal-trigger")?.click()} aria-label="Add animal"><PackagePlus /></button>}
         <NavButton active={view === "reports"} icon={<ClipboardList />} label="Reports" onClick={() => setView("reports")} />
         <NavButton active={view === "team"} icon={<Users />} label="Team" onClick={() => setView("team")} />
       </nav>
 
-      <AnimalDetailSheet open={detailOpen} setOpen={setDetailOpen} detail={detail} loading={detailLoading} canEdit={isOwner} requestedBy={displayIdentity} onRefresh={refreshDetail} />
+      <AnimalDetailSheet open={detailOpen} setOpen={setDetailOpen} detail={detail} loading={detailLoading} canEdit={canEdit} requestedBy={displayIdentity} onRefresh={refreshDetail} />
       <Toaster richColors position="top-right" />
     </div>
   );
@@ -401,7 +403,7 @@ function ReportsView({ loading, animals, summary, canBackup, onDownload, onBacku
       <section className="report-help-grid">
         <article><ClipboardList /><div><h3>Filtered reports</h3><p>Open Animals, apply species or status filters, then press PDF to download only those matching records.</p></div></article>
         <article><FileText /><div><h3>Individual animal report</h3><p>Open any animal and press Download PDF for its profile, weight, health, expenses and sale history.</p></div></article>
-        {canBackup && <button onClick={onBackup}><DatabaseBackup /><div><h3>Owner data backup</h3><p>Download a structured backup of animals, history, staff and audit records for safekeeping.</p></div><FileDown /></button>}
+        {canBackup && <button onClick={onBackup}><DatabaseBackup /><div><h3>Farm data backup</h3><p>Download a structured backup of animals, history, team and audit records for safekeeping.</p></div><FileDown /></button>}
         <button onClick={onInstall}><Smartphone /><div><h3>Install on mobile</h3><p>Add the record manager to your phone home screen for quicker office access.</p></div><ChevronRight /></button>
       </section>
     </div>
@@ -576,6 +578,8 @@ function TeamView({ currentUser, team, invitations, onRefresh }: { currentUser: 
   const [saving, setSaving] = useState(false);
   const [invitationUrl, setInvitationUrl] = useState("");
   const isOwner = currentUser?.role === "owner";
+  const isEditor = currentUser?.role === "editor";
+  const canManageTeam = isOwner || isEditor;
 
   async function inviteStaff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -585,13 +589,13 @@ function TeamView({ currentUser, team, invitations, onRefresh }: { currentUser: 
     try {
       const response = await fetch("/api/team", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Staff email could not be approved.");
+      if (!response.ok) throw new Error(data.error || "Team invitation could not be created.");
       setInvitationUrl(data.invitationUrl);
-      toast.success("Private staff invitation link created.");
+      toast.success("Private team invitation link created.");
       form.reset();
       await onRefresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Staff email could not be approved.");
+      toast.error(error instanceof Error ? error.message : "Team invitation could not be created.");
     } finally {
       setSaving(false);
     }
@@ -599,10 +603,10 @@ function TeamView({ currentUser, team, invitations, onRefresh }: { currentUser: 
 
   async function copyInvitation() {
     await navigator.clipboard.writeText(invitationUrl);
-    toast.success("Invitation link copied. Send it to staff on WhatsApp.");
+    toast.success("Invitation link copied. Send it on WhatsApp.");
   }
 
-  async function updateAccess(payload: { userId?: string; invitationId?: string; active: boolean }, message: string) {
+  async function updateAccess(payload: { userId?: string; invitationId?: string; active?: boolean; role?: "editor" | "staff" }, message: string) {
     try {
       const response = await fetch("/api/team", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
       const data = await response.json();
@@ -616,25 +620,35 @@ function TeamView({ currentUser, team, invitations, onRefresh }: { currentUser: 
 
   return (
     <div className="content-stack">
-      <section className="team-banner"><span><ShieldCheck /></span><div><h2>Owner-controlled staff access</h2><p>Staff can search animals and view complete records, but only the Owner can add or change data.</p></div></section>
-      {isOwner && <section className="section-card invite-card">
-        <div className="section-heading"><div><p className="eyebrow">Staff invitation</p><h2>Create a private login link</h2></div><MailPlus /></div>
+      <section className="team-banner"><span><ShieldCheck /></span><div><h2>Owner-controlled team access</h2><p>Editors can manage animal records and Staff. Staff remains read-only. Only the Owner can grant Editor access.</p></div></section>
+      {canManageTeam && <section className="section-card invite-card">
+        <div className="section-heading"><div><p className="eyebrow">Team invitation</p><h2>Create a private login link</h2></div><MailPlus /></div>
         <form className="invite-form" onSubmit={inviteStaff}>
-          <Field label="Staff name"><Input name="displayName" placeholder="e.g. Farm Supervisor" /></Field>
-          <Field label="Staff email *"><Input name="email" type="email" required placeholder="staff@example.com" /></Field>
+          <Field label="Team member name"><Input name="displayName" placeholder="e.g. Farm Supervisor" /></Field>
+          <Field label="Email address *"><Input name="email" type="email" required placeholder="person@example.com" /></Field>
+          {isOwner ? <Field label="Access level"><Select name="role" defaultValue="staff"><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="staff">Staff — view only</SelectItem><SelectItem value="editor">Editor — add & edit</SelectItem></SelectContent></Select></Field> : <input type="hidden" name="role" value="staff" />}
           <Button type="submit" disabled={saving}><MailPlus /> {saving ? "Creating…" : "Create invitation"}</Button>
         </form>
-        <p className="invite-note">A private link valid for 7 days will be created. Send it to the staff member on WhatsApp; no ChatGPT account is required.</p>
+        <p className="invite-note">The private link is valid for 7 days. Send it on WhatsApp; no ChatGPT account is required. Editors can invite Staff only.</p>
         {invitationUrl && <div className="invite-link-box"><span><strong>Private invitation ready</strong><small>{invitationUrl}</small></span><Button type="button" onClick={copyInvitation}><Copy /> Copy link</Button></div>}
       </section>}
       <section className="section-card">
         <div className="section-heading"><div><p className="eyebrow">Approved users</p><h2>Your farm team</h2></div><Badge variant="outline">{team.length || 1} member{team.length === 1 ? "" : "s"}</Badge></div>
         <div className="team-list">{(team.length ? team : currentUser ? [currentUser] : []).map((member) => (
-          <div className={`team-member ${member.active ? "" : "inactive"}`} key={member.id}><span className="avatar">{shortName(member.displayName)}</span><span><strong>{member.displayName}</strong><small>{member.email}</small></span><Badge className={member.role === "owner" ? "owner-badge" : "staff-badge"}>{member.role === "owner" ? "Owner" : member.active ? "Staff" : "Disabled"}</Badge><span className="last-seen">Last active {formatDate(member.lastSeenAt)}</span>{isOwner && member.role === "staff" && <Button className="access-toggle" variant="outline" size="sm" onClick={() => updateAccess({ userId: member.id, active: !member.active }, member.active ? "Staff access disabled." : "Staff access restored.")}>{member.active ? <UserX /> : <UserCheck />}{member.active ? "Disable" : "Restore"}</Button>}</div>
+          <div className={`team-member ${member.active ? "" : "inactive"}`} key={member.id}>
+            <span className="avatar">{shortName(member.displayName)}</span>
+            <span><strong>{member.displayName}</strong><small>{member.email}</small></span>
+            <Badge className={member.role === "owner" ? "owner-badge" : member.role === "editor" ? "editor-badge" : "staff-badge"}>{member.active ? member.role === "owner" ? "Owner" : member.role === "editor" ? "Editor" : "Staff" : "Disabled"}</Badge>
+            <span className="last-seen">Last active {formatDate(member.lastSeenAt)}</span>
+            {canManageTeam && member.role !== "owner" && (isOwner || member.role === "staff") && <div className="team-actions">
+              {isOwner && member.active && <Button className="role-toggle" variant="outline" size="sm" onClick={() => updateAccess({ userId: member.id, role: member.role === "editor" ? "staff" : "editor" }, member.role === "editor" ? "Editor changed to Staff." : "Staff changed to Editor.")}><Pencil />{member.role === "editor" ? "Make staff" : "Make editor"}</Button>}
+              <Button className="access-toggle" variant="outline" size="sm" onClick={() => updateAccess({ userId: member.id, active: !member.active }, member.active ? "Team access disabled." : "Team access restored.")}>{member.active ? <UserX /> : <UserCheck />}{member.active ? "Disable" : "Restore"}</Button>
+            </div>}
+          </div>
         ))}</div>
-        {isOwner && invitations.filter((invitation) => invitation.active && !invitation.acceptedAt).length > 0 && <div className="pending-invites"><h3>Waiting for staff signup</h3>{invitations.filter((invitation) => invitation.active && !invitation.acceptedAt).map((invitation) => <div key={invitation.id}><span className="avatar">{shortName(invitation.displayName || invitation.email)}</span><span><strong>{invitation.displayName || "Invited staff"}</strong><small>{invitation.email} · expires {formatDate(invitation.expiresAt)}</small></span><Button variant="outline" size="sm" onClick={() => updateAccess({ invitationId: invitation.id, active: false }, "Invitation cancelled.")}><UserX /> Cancel</Button></div>)}</div>}
+        {canManageTeam && invitations.filter((invitation) => invitation.active && !invitation.acceptedAt).length > 0 && <div className="pending-invites"><h3>Waiting for team signup</h3>{invitations.filter((invitation) => invitation.active && !invitation.acceptedAt).map((invitation) => <div key={invitation.id}><span className="avatar">{shortName(invitation.displayName || invitation.email)}</span><span><strong>{invitation.displayName || `Invited ${invitation.role}`}</strong><small>{invitation.email} · {invitation.role === "editor" ? "Editor" : "Staff"} · expires {formatDate(invitation.expiresAt)}</small></span>{(isOwner || invitation.role === "staff") && <Button variant="outline" size="sm" onClick={() => updateAccess({ invitationId: invitation.id, active: false }, "Invitation cancelled.")}><UserX /> Cancel</Button>}</div>)}</div>}
       </section>
-      <section className="help-card"><Menu /><div><h3>How staff login works</h3><p>Create the invitation, copy its private link and send it by WhatsApp. Staff opens the link in any browser, creates a password, signs in and installs the app. Their screen remains read-only.</p></div></section>
+      <section className="help-card"><Menu /><div><h3>How team login works</h3><p>Create the invitation, choose Staff or Editor, copy the private link and send it on WhatsApp. The person opens it in any browser, creates a password, signs in and can install the app.</p></div></section>
     </div>
   );
 }

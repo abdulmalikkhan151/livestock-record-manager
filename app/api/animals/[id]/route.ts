@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser, ownerOnly, unauthorized } from "@/lib/server/current-user";
+import { canEditFarmData, editorOrOwnerOnly, getCurrentUser, unauthorized } from "@/lib/server/current-user";
 import { mapAnimal } from "@/lib/server/mappers";
 import { signedFileUrl, uploadAnimalFile } from "@/lib/server/storage";
 
@@ -47,7 +47,7 @@ function numberValue(data: FormData, key: string) {
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
-  if (user.role !== "owner") return ownerOnly();
+  if (!canEditFarmData(user)) return editorOrOwnerOnly();
   const { id } = await context.params;
   const admin = createAdminClient();
   const { data: existing } = await admin.from("animals").select("*").eq("id", id).eq("farm_id", user.farmId).maybeSingle();

@@ -1,13 +1,14 @@
 # Livestock Record Manager
 
-An independent, installable livestock management website for cows, buffaloes, goats and camels. It runs on Vercel, stores private records in Supabase and does not require ChatGPT for the Owner or staff.
+An independent, installable livestock management website for cows, buffaloes, goats and camels. It runs on Vercel, stores private records in Supabase and does not require ChatGPT for the Owner, Editors or Staff.
 
 ## Included
 
-- Separate Owner and Staff logins
-- Owner-only animal creation, editing and history updates
-- Read-only Staff access that the Owner can disable at any time
-- Private staff invitation links that can be shared through WhatsApp
+- Separate Owner, Editor and Staff logins
+- Owner and Editor animal creation, editing, history updates, reports and backups
+- Read-only Staff access that an Owner or Editor can disable at any time
+- Only the Owner can grant or remove Editor access
+- Private team invitation links that can be shared through WhatsApp
 - Cow, buffalo, goat and camel profiles with photos
 - Seller, purchase price/date, starting weight, breed, location and notes
 - Search by tag, name, breed, seller or location
@@ -65,10 +66,13 @@ npm run build
 
 Read [DEPLOYMENT.md](docs/DEPLOYMENT.md) for Supabase, GitHub, Vercel, domain and first-login steps. Read [OWNERSHIP_TRANSFER.md](docs/OWNERSHIP_TRANSFER.md) before handing the system to another person.
 
+For an existing live website, follow the simple Roman Urdu steps in [EDITOR_ACCESS_UPDATE.md](docs/EDITOR_ACCESS_UPDATE.md).
+
 ## Security rules
 
 - Staff accounts can read records but cannot create or update them.
-- API routes independently enforce the Owner role.
+- Editors can manage farm records and Staff, but cannot create, promote or disable Editors or change the Owner.
+- API routes independently enforce every role.
 - Supabase Row Level Security provides a second permission layer.
 - Animal photos and attachments are stored in a private bucket.
 - Authenticated pages and API responses are never cached by the PWA service worker.
@@ -76,4 +80,4 @@ Read [DEPLOYMENT.md](docs/DEPLOYMENT.md) for Supabase, GitHub, Vercel, domain an
 
 ## Backups
 
-The Owner can download a structured JSON backup from **Reports → Owner data backup**. PDF reports are for reading/sharing; JSON is the recovery-friendly data export. Private Storage files should also be included in the Supabase backup routine described in [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+The Owner or an Editor can download a structured JSON backup from **Reports → Farm data backup**. PDF reports are for reading/sharing; JSON is the recovery-friendly data export. Private Storage files should also be included in the Supabase backup routine described in [DEPLOYMENT.md](docs/DEPLOYMENT.md).

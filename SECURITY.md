@@ -4,7 +4,7 @@ Do not commit `.env.local`, Supabase service-role keys, Owner passwords, setup c
 
 For production incidents:
 
-1. Disable the affected staff profile or reset the Owner password.
+1. Disable the affected Staff/Editor profile or reset the Owner password.
 2. Revoke exposed Supabase/Vercel tokens and rotate environment secrets.
 3. Review Supabase Auth logs, Vercel logs and `activity_logs`.
 4. Preserve an incident backup before changing records.

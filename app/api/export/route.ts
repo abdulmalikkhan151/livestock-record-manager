@@ -1,12 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser, ownerOnly, unauthorized } from "@/lib/server/current-user";
+import { canEditFarmData, editorOrOwnerOnly, getCurrentUser, unauthorized } from "@/lib/server/current-user";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
-  if (user.role !== "owner") return ownerOnly();
+  if (!canEditFarmData(user)) return editorOrOwnerOnly();
   const admin = createAdminClient();
   const tables = ["farms", "profiles", "staff_invitations", "animals", "weight_records", "health_records", "expense_records", "sale_records", "attachments", "activity_logs"] as const;
   const entries = await Promise.all(tables.map(async (table) => {

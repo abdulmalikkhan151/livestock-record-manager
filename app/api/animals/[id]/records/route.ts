@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser, ownerOnly, unauthorized } from "@/lib/server/current-user";
+import { canEditFarmData, editorOrOwnerOnly, getCurrentUser, unauthorized } from "@/lib/server/current-user";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ const optionalNumber = (value: unknown) => {
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
-  if (user.role !== "owner") return ownerOnly();
+  if (!canEditFarmData(user)) return editorOrOwnerOnly();
   const { id: animalId } = await context.params;
   const admin = createAdminClient();
   const { data: animal } = await admin.from("animals").select("id").eq("id", animalId).eq("farm_id", user.farmId).maybeSingle();

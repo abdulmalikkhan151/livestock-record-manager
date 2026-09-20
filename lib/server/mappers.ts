@@ -44,6 +44,7 @@ export function mapInvitation(row: Record<string, unknown>) {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
+    role: row.role,
     active: row.active,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

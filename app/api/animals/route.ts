@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser, ownerOnly, unauthorized } from "@/lib/server/current-user";
+import { canEditFarmData, editorOrOwnerOnly, getCurrentUser, unauthorized } from "@/lib/server/current-user";
 import { mapAnimal } from "@/lib/server/mappers";
 import { signedFileUrl, uploadAnimalFile } from "@/lib/server/storage";
 
@@ -33,7 +33,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
-  if (user.role !== "owner") return ownerOnly();
+  if (!canEditFarmData(user)) return editorOrOwnerOnly();
 
   try {
     const data = await request.formData();

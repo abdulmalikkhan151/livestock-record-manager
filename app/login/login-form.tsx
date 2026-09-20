@@ -45,7 +45,7 @@ export function LoginForm() {
           <label>Password<span className="password-field"><input name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required minLength={8} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff /> : <Eye />}</button></span></label>
           {error && <div className="auth-error">{error}</div>}
           <button className="signin-button" type="submit" disabled={loading}>{loading ? "Signing in…" : "Sign in securely"}</button>
-          <small>New staff? Open the private invitation link sent by the Owner.</small>
+          <small>New team member? Open the private invitation link sent by the Owner or Editor.</small>
         </form>
       </section>
     </main>

@@ -1,7 +1,7 @@
 -- Livestock Record Manager — production schema for Supabase Postgres
 create extension if not exists pgcrypto;
 
-create type public.app_role as enum ('owner', 'staff');
+create type public.app_role as enum ('owner', 'editor', 'staff');
 create type public.animal_species as enum ('Cow', 'Buffalo', 'Goat', 'Camel');
 create type public.animal_sex as enum ('Female', 'Male');
 create type public.animal_status as enum ('Active', 'Sold', 'Deceased');
@@ -32,6 +32,7 @@ create table public.staff_invitations (
   farm_id uuid not null references public.farms(id) on delete cascade,
   email text not null,
   display_name text,
+  role public.app_role not null default 'staff',
   token_hash text not null unique,
   active boolean not null default true,
   invited_by uuid not null references public.profiles(id) on delete restrict,
@@ -187,24 +188,27 @@ alter table public.activity_logs enable row level security;
 create policy farms_select_team on public.farms for select to authenticated using (id = public.current_farm_id());
 create policy profiles_select_team on public.profiles for select to authenticated using (farm_id = public.current_farm_id());
 create policy profiles_owner_update on public.profiles for update to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id());
-create policy invitations_owner_all on public.staff_invitations for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy invitations_manager_select on public.staff_invitations for select to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
+create policy invitations_manager_insert on public.staff_invitations for insert to authenticated with check (farm_id = public.current_farm_id() and (public.current_app_role()::text = 'owner' or (public.current_app_role()::text = 'editor' and role::text = 'staff')));
+create policy invitations_manager_update on public.staff_invitations for update to authenticated using (farm_id = public.current_farm_id() and (public.current_app_role()::text = 'owner' or (public.current_app_role()::text = 'editor' and role::text = 'staff'))) with check (farm_id = public.current_farm_id() and (public.current_app_role()::text = 'owner' or (public.current_app_role()::text = 'editor' and role::text = 'staff')));
+create policy invitations_manager_delete on public.staff_invitations for delete to authenticated using (farm_id = public.current_farm_id() and (public.current_app_role()::text = 'owner' or (public.current_app_role()::text = 'editor' and role::text = 'staff')));
 
 create policy animals_team_select on public.animals for select to authenticated using (farm_id = public.current_farm_id());
-create policy animals_owner_insert on public.animals for insert to authenticated with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
-create policy animals_owner_update on public.animals for update to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id());
-create policy animals_owner_delete on public.animals for delete to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy animals_owner_insert on public.animals for insert to authenticated with check (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
+create policy animals_owner_update on public.animals for update to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor')) with check (farm_id = public.current_farm_id());
+create policy animals_owner_delete on public.animals for delete to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
 
 create policy weights_team_select on public.weight_records for select to authenticated using (farm_id = public.current_farm_id());
-create policy weights_owner_write on public.weight_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy weights_owner_write on public.weight_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor')) with check (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
 create policy health_team_select on public.health_records for select to authenticated using (farm_id = public.current_farm_id());
-create policy health_owner_write on public.health_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy health_owner_write on public.health_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor')) with check (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
 create policy expenses_team_select on public.expense_records for select to authenticated using (farm_id = public.current_farm_id());
-create policy expenses_owner_write on public.expense_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy expenses_owner_write on public.expense_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor')) with check (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
 create policy sales_team_select on public.sale_records for select to authenticated using (farm_id = public.current_farm_id());
-create policy sales_owner_write on public.sale_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy sales_owner_write on public.sale_records for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor')) with check (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
 create policy attachments_team_select on public.attachments for select to authenticated using (farm_id = public.current_farm_id());
-create policy attachments_owner_write on public.attachments for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner') with check (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
-create policy logs_owner_select on public.activity_logs for select to authenticated using (farm_id = public.current_farm_id() and public.current_app_role() = 'owner');
+create policy attachments_owner_write on public.attachments for all to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor')) with check (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
+create policy logs_owner_select on public.activity_logs for select to authenticated using (farm_id = public.current_farm_id() and public.current_app_role()::text in ('owner', 'editor'));
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('animal-files', 'animal-files', false, 15728640, array['image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf'])
@@ -213,8 +217,8 @@ on conflict (id) do update set public = excluded.public, file_size_limit = exclu
 create policy animal_files_team_read on storage.objects for select to authenticated
 using (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text);
 create policy animal_files_owner_insert on storage.objects for insert to authenticated
-with check (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text and public.current_app_role() = 'owner');
+with check (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text and public.current_app_role()::text in ('owner', 'editor'));
 create policy animal_files_owner_update on storage.objects for update to authenticated
-using (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text and public.current_app_role() = 'owner');
+using (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text and public.current_app_role()::text in ('owner', 'editor'));
 create policy animal_files_owner_delete on storage.objects for delete to authenticated
-using (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text and public.current_app_role() = 'owner');
+using (bucket_id = 'animal-files' and split_part(name, '/', 1) = public.current_farm_id()::text and public.current_app_role()::text in ('owner', 'editor'));

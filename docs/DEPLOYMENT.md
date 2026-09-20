@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This guide creates an independent production system owned by one person. The Owner and staff will use the custom website link; they will not need ChatGPT.
+This guide creates an independent production system owned by one person. The Owner, Editors and Staff will use the custom website link; they will not need ChatGPT.
 
 ## 1. Create accounts in the final Owner's name
 
@@ -61,9 +61,11 @@ Create a private repository under the final Owner's GitHub account and push this
 - Search and filters work.
 - Weight, health, expense and sale entries save.
 - Complete, filtered and individual PDF reports download.
-- Data backup downloads only for Owner.
+- Data backup downloads for Owner and Editor.
 - Staff invitation link works in a private/incognito browser.
 - Staff can view everything but cannot see add/edit controls.
+- Editor can add/edit animals, histories and reports, and can manage Staff.
+- Editor cannot create or manage another Editor or change the Owner.
 - Disabled staff cannot regain access with the old session.
 - Android and iPhone can add the site to the home screen.
 
@@ -80,13 +82,25 @@ If `0001_initial.sql` was already run before Camel support was added:
 
 The existing animal records remain unchanged.
 
+### Updating an existing live website to support Editors
+
+If the website is already connected to Supabase:
+
+1. Open the Supabase SQL Editor.
+2. Run `supabase/migrations/0003_add_editor_role.sql` once.
+3. Push the updated code to the GitHub `main` branch.
+4. Wait for Vercel to deploy, then refresh the website.
+5. Open **Team access** as Owner and either invite a new Editor or use **Make editor** on an existing Staff account.
+
+Existing animal records and Staff logins remain unchanged.
+
 ## 8. Staff onboarding
 
-1. Owner opens **Team access**.
-2. Owner enters staff name and email and creates an invitation.
+1. Owner or Editor opens **Team access**.
+2. Enter the team member name and email. The Owner can choose Staff or Editor; an Editor can invite Staff only.
 3. Owner copies the private link and sends it on WhatsApp.
-4. Staff opens the link, sets a password and logs in.
-5. Staff uses browser **Install app / Add to Home Screen**.
+4. The person opens the link, sets a password and logs in with the assigned access.
+5. They use browser **Install app / Add to Home Screen**.
 
 The link expires after seven days and can be cancelled. A copied app icon is harmless without an approved login.
 

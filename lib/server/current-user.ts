@@ -6,7 +6,7 @@ export type AppUser = {
   farmId: string;
   email: string;
   displayName: string;
-  role: "owner" | "staff";
+  role: "owner" | "editor" | "staff";
   active: boolean;
   createdAt: string;
   lastSeenAt: string;
@@ -49,4 +49,16 @@ export function unauthorized(message = "Please sign in with an approved account.
 
 export function ownerOnly() {
   return Response.json({ error: "Only the farm owner can make changes." }, { status: 403 });
+}
+
+export function canEditFarmData(user: AppUser) {
+  return user.role === "owner" || user.role === "editor";
+}
+
+export function canManageTeam(user: AppUser) {
+  return user.role === "owner" || user.role === "editor";
+}
+
+export function editorOrOwnerOnly() {
+  return Response.json({ error: "Only the farm owner or an editor can make this change." }, { status: 403 });
 }

@@ -12,13 +12,17 @@ test("project is independent from ChatGPT Sites runtime", async () => {
   assert.doesNotMatch(page, /chatgpt-auth|signout-with-chatgpt/i);
 });
 
-test("owner and staff permissions are enforced in server routes", async () => {
+test("owner, editor and staff permissions are enforced in server routes", async () => {
   const animals = await read("app/api/animals/route.ts");
   const records = await read("app/api/animals/[id]/records/route.ts");
   const team = await read("app/api/team/route.ts");
-  assert.match(animals, /user\.role !== "owner"/);
-  assert.match(records, /user\.role !== "owner"/);
-  assert.match(team, /currentUser\.role !== "owner"/);
+  const currentUser = await read("lib/server/current-user.ts");
+  assert.match(currentUser, /role: "owner" \| "editor" \| "staff"/);
+  assert.match(currentUser, /user\.role === "owner" \|\| user\.role === "editor"/);
+  assert.match(animals, /canEditFarmData\(user\)/);
+  assert.match(records, /canEditFarmData\(user\)/);
+  assert.match(team, /currentUser\.role !== "owner" && role === "editor"/);
+  assert.match(team, /currentUser\.role === "editor" && target\.role !== "staff"/);
 });
 
 test("database includes every requested animal and history table", async () => {
@@ -33,6 +37,13 @@ test("database includes every requested animal and history table", async () => {
 test("existing databases can be upgraded with camel support", async () => {
   const migration = await read("supabase/migrations/0002_add_camel.sql");
   assert.match(migration, /alter type public\.animal_species add value if not exists 'Camel'/);
+});
+
+test("existing databases can be upgraded with editor access", async () => {
+  const migration = await read("supabase/migrations/0003_add_editor_role.sql");
+  assert.match(migration, /alter type public\.app_role add value if not exists 'editor'/);
+  assert.match(migration, /add column if not exists role public\.app_role/);
+  assert.match(migration, /current_app_role\(\)::text in \('owner', 'editor'\)/);
 });
 
 test("PWA does not cache authenticated pages or API responses", async () => {
