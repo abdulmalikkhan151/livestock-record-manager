@@ -21,9 +21,13 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
   const admin = createAdminClient();
-  const { data: rows, error } = await admin.from("animals").select("*").eq("farm_id", user.farmId).order("updated_at", { ascending: false });
-  if (error) return Response.json({ error: error.message }, { status: 500 });
-  const mapped = await Promise.all((rows || []).map(async (animal) => mapAnimal(animal, await signedFileUrl(animal.photo_path))));
+  const mapped = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data: rows, error } = await admin.from("animals").select("*").eq("farm_id", user.farmId).order("updated_at", { ascending: false }).order("id").range(offset, offset + 499);
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+    mapped.push(...await Promise.all((rows || []).map(async (animal) => mapAnimal(animal, await signedFileUrl(animal.photo_path)))));
+    if (!rows || rows.length < 500) break;
+  }
   return Response.json({
     animals: mapped,
     user,

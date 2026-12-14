@@ -8,12 +8,17 @@ export async function GET() {
   if (!user) return unauthorized();
   if (!canEditFarmData(user)) return editorOrOwnerOnly();
   const admin = createAdminClient();
-  const tables = ["farms", "profiles", "staff_invitations", "animals", "weight_records", "health_records", "expense_records", "sale_records", "attachments", "activity_logs"] as const;
+  const tables = ["farms", "profiles", "staff_invitations", "animals", "weight_records", "health_records", "expense_records", "sale_records", "attachments", "activity_logs", "welfare_orders"] as const;
   const entries = await Promise.all(tables.map(async (table) => {
-    const query = table === "farms" ? admin.from(table).select("*").eq("id", user.farmId) : admin.from(table).select("*").eq("farm_id", user.farmId);
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-    return [table, data || []] as const;
+    const rows: unknown[] = [];
+    for (let offset = 0; ; offset += 500) {
+      const query = table === "farms" ? admin.from(table).select("*").eq("id", user.farmId) : admin.from(table).select("*").eq("farm_id", user.farmId);
+      const { data, error } = await query.order("id").range(offset, offset + 499);
+      if (error) throw new Error(error.message);
+      rows.push(...(data || []));
+      if (!data || data.length < 500) break;
+    }
+    return [table, rows] as const;
   }));
   const backup = {
     format: "livestock-record-manager-backup",
