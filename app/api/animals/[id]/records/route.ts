@@ -51,10 +51,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   } else if (payload.type === "sale") {
     const saleDate = requiredText(payload.saleDate);
     const salePrice = optionalNumber(payload.salePrice);
-    if (!saleDate || salePrice === null) return Response.json({ error: "Sale date and price are required." }, { status: 400 });
-    const { error } = await admin.from("sale_records").insert({ farm_id: user.farmId, animal_id: animalId, sale_date: saleDate, sale_price: salePrice, sale_weight_kg: optionalNumber(payload.saleWeightKg), buyer_name: requiredText(payload.buyerName), buyer_phone: requiredText(payload.buyerPhone), notes: requiredText(payload.notes), created_by: user.id, created_by_email: user.email, created_at: now });
-    if (error) return Response.json({ error: error.message }, { status: 500 });
-    await admin.from("animals").update({ status: "Sold", updated_at: now }).eq("id", animalId).eq("farm_id", user.farmId);
+    if (!saleDate || !/^\d{4}-\d{2}-\d{2}$/.test(saleDate) || salePrice === null || !Number.isSafeInteger(salePrice) || salePrice < 0) return Response.json({ error: "Valid sale date and whole PKR price are required." }, { status: 400 });
+    const { error } = await admin.rpc("livestock_save_sale", { p_farm: user.farmId, p_animal: animalId, p_actor: user.id, p_email: user.email, p_sale: { ...payload, saleDate, salePrice }, p_allow_edit: false });
+    if (error) return Response.json({ error: error.message }, { status: 400 });
+    return Response.json({ ok: true }, { status: 201 });
   } else {
     return Response.json({ error: "Unknown record type." }, { status: 400 });
   }

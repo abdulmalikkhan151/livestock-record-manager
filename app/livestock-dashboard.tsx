@@ -30,8 +30,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import { downloadAnimalReport, downloadFarmReport } from "@/lib/client/pdf-report";
+import { WelfareView } from "./welfare-view";
 
-type View = "dashboard" | "animals" | "reports" | "team";
+type View = "dashboard" | "animals" | "reports" | "team" | "sadqa" | "aqiqa";
+type Finance = { purchased: number; soldValue: number; expenses: number; realizedProfit: number; incompleteSales: number };
 
 type Animal = {
   id: string;
@@ -58,7 +60,7 @@ type Animal = {
   updatedAt: string;
 };
 
-type WeightRecord = { id: string; weightKg: number; measuredAt: string; notes: string | null };
+type WeightRecord = { id: string; weightKg: number; measuredAt: string; notes: string | null; createdBy?: string; createdAt?: string };
 type HealthRecord = { id: string; category: string; title: string; eventDate: string; veterinarian: string | null; cost: number | null; nextDueDate: string | null; notes: string | null };
 type ExpenseRecord = { id: string; category: string; amount: number; expenseDate: string; notes: string | null };
 type SaleRecord = { id: string; saleDate: string; salePrice: number; saleWeightKg: number | null; buyerName: string | null; buyerPhone: string | null; notes: string | null };
@@ -82,6 +84,17 @@ const shortName = (value: string) => value.split(" ").filter(Boolean).slice(0, 2
 export function LivestockDashboard({ identity }: { identity: { displayName: string; email: string; role: AppRole } }) {
   const [view, setView] = useState<View>("dashboard");
   const [animals, setAnimals] = useState<Animal[]>([]);
+  const [finance, setFinance] = useState<Finance | null>(null);
+  const [financeLoading, setFinanceLoading] = useState(true);
+  async function loadFinance() {
+    setFinanceLoading(true);
+    try {
+      const response = await fetch("/api/finance", { cache: "no-store" });
+      if (!response.ok) throw new Error("Financial summary unavailable.");
+      setFinance(await response.json());
+    } catch { setFinance(null); }
+    finally { setFinanceLoading(false); }
+  }
   const [user, setUser] = useState<AppUser | null>(null);
   const [team, setTeam] = useState<TeamUser[]>([]);
   const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
@@ -95,6 +108,7 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
 
   async function loadAnimals() {
+    void loadFinance();
     try {
       const response = await fetch("/api/animals", { cache: "no-store" });
       const data = await response.json();
@@ -198,6 +212,8 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
     animals: ["Animal records", "Search and open any animal’s complete history"],
     reports: ["Farm reports", "Download complete or filtered livestock records as PDF"],
     team: ["Team access", "Separate identities for you and your staff"],
+    sadqa: ["Sadqa management", "Track donations, bookings and fulfilment"],
+    aqiqa: ["Aqiqa management", "Track customer orders, payments and fulfilment"],
   } as const;
   const [title, subtitle] = viewCopy[view];
 
@@ -225,6 +241,8 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
         <nav aria-label="Main navigation">
           <NavButton active={view === "dashboard"} icon={<Home />} label="Overview" onClick={() => setView("dashboard")} />
           <NavButton active={view === "animals"} icon={<Beef />} label="Animals" onClick={() => setView("animals")} />
+          <NavButton active={view === "sadqa"} icon={<HeartPulse />} label="Sadqa" onClick={() => setView("sadqa")} />
+          <NavButton active={view === "aqiqa"} icon={<ClipboardList />} label="Aqiqa" onClick={() => setView("aqiqa")} />
           <NavButton active={view === "reports"} icon={<ClipboardList />} label="Reports" onClick={() => setView("reports")} />
           <NavButton active={view === "team"} icon={<Users />} label="Team access" onClick={() => setView("team")} />
         </nav>
@@ -255,12 +273,13 @@ export function LivestockDashboard({ identity }: { identity: { displayName: stri
         </header>
 
         {view === "dashboard" && (
-          <DashboardView loading={loading} summary={summary} animals={animals.slice(0, 6)} canEdit={canEdit} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onViewAll={() => setView("animals")} onReports={() => setView("reports")} onDownload={() => downloadReport()} />
+          <DashboardView finance={finance} financeLoading={financeLoading} onFinanceRetry={loadFinance} onSadqa={() => setView("sadqa")} onAqiqa={() => setView("aqiqa")} loading={loading} summary={summary} animals={animals.slice(0, 6)} canEdit={canEdit} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onViewAll={() => setView("animals")} onReports={() => setView("reports")} onDownload={() => downloadReport()} />
         )}
         {view === "animals" && (
           <AnimalsView loading={loading} animals={filteredAnimals} canEdit={canEdit} query={query} setQuery={setQuery} species={species} setSpecies={setSpecies} status={status} setStatus={setStatus} onOpenAnimal={openAnimal} onAdd={() => document.getElementById("add-animal-trigger")?.click()} onDownload={() => downloadReport(filteredAnimals, "Filtered livestock records")} />
         )}
         {view === "reports" && <ReportsView loading={loading} animals={animals} summary={summary} canBackup={canEdit} onDownload={() => downloadReport()} onBackup={downloadBackup} onInstall={installApp} />}
+        {(view === "sadqa" || view === "aqiqa") && <WelfareView key={view} kind={view === "sadqa" ? "Sadqa" : "Aqiqa"} animals={animals} canEdit={canEdit} />}
         {view === "team" && <TeamView currentUser={user} team={team} invitations={invitations} onRefresh={loadTeam} />}
       </main>
 
@@ -282,7 +301,8 @@ function NavButton({ active, icon, label, onClick }: { active: boolean; icon: Re
   return <button className={active ? "nav-button active" : "nav-button"} onClick={onClick}>{icon}<span>{label}</span></button>;
 }
 
-function DashboardView({ loading, summary, animals, canEdit, onOpenAnimal, onAdd, onViewAll, onReports, onDownload }: {
+function DashboardView({ finance, financeLoading, onFinanceRetry, onSadqa, onAqiqa, loading, summary, animals, canEdit, onOpenAnimal, onAdd, onViewAll, onReports, onDownload }: {
+  finance: Finance | null; financeLoading: boolean; onFinanceRetry(): void; onSadqa(): void; onAqiqa(): void;
   loading: boolean;
   summary: { total: number; active: number; cows: number; buffaloes: number; goats: number; camels: number; invested: number };
   animals: Animal[];
@@ -313,8 +333,19 @@ function DashboardView({ loading, summary, animals, canEdit, onOpenAnimal, onAdd
         <StatCard icon={<Gauge />} label="Active buffaloes" value={summary.buffaloes.toString()} note="Current farm stock" tone="clay" loading={loading} />
         <StatCard icon={<Beef />} label="Active goats" value={summary.goats.toString()} note="Current farm stock" tone="green" loading={loading} />
         <StatCard icon={<Beef />} label="Active camels" value={summary.camels.toString()} note="Current farm stock" tone="amber" loading={loading} />
-        <StatCard icon={<WalletCards />} label="Purchase value" value={formatPKR(summary.invested)} note="All recorded animals" tone="cream" loading={loading} />
+        <StatCard icon={<WalletCards />} label="Overall purchased value" value={formatPKR(finance?.purchased)} note="All recorded animals" tone="cream" loading={financeLoading} />
       </section>
+      <section className="section-card"><div className="section-heading"><div><p className="eyebrow">Financial overview</p><h2>Sales & recorded costs</h2></div><Button variant="outline" size="sm" onClick={onFinanceRetry}>Refresh</Button></div>
+        {!financeLoading && !finance && <p role="alert">Financial summary unavailable. Check the database upgrade and retry.</p>}
+        <div className="finance-grid">
+          <StatCard icon={<CircleDollarSign />} label="Overall sold value" value={formatPKR(finance?.soldValue)} note="Recorded sale amounts" tone="green" loading={financeLoading} />
+          <StatCard icon={<WalletCards />} label="Total additional expenses" value={formatPKR(finance?.expenses)} note="Health & expense history" tone="amber" loading={financeLoading} />
+          <StatCard icon={<Activity />} label="Realized profit / loss" value={formatPKR(finance?.realizedProfit)} note="Sold animals with complete costs" tone="cream" loading={financeLoading} />
+        </div>
+        <p className="welfare-note">Realized margin = sale price minus purchase price and recorded health/other expenses, excluding unsold stock and welfare collections. Avoid recording the same cost twice.</p>
+        {!!finance?.incompleteSales && <p role="alert" className="welfare-note">{finance.incompleteSales} animal record(s) have missing purchase/sale details or inconsistent sale history; excluded from realized margin until reviewed.</p>}
+      </section>
+      <section className="welfare-shortcuts" aria-label="Welfare modules"><button onClick={onSadqa}><HeartPulse /><div><strong>Sadqa management</strong><small>Bookings, payments & distribution</small></div><ChevronRight /></button><button onClick={onAqiqa}><ClipboardList /><div><strong>Aqiqa management</strong><small>Customer orders & fulfilment</small></div><ChevronRight /></button></section>
       <section className="section-card">
         <div className="section-heading">
           <div><p className="eyebrow">Recently updated</p><h2>Animal records</h2></div>
@@ -514,9 +545,11 @@ function AddAnimalDialog({ onCreated }: { onCreated(): void }) {
   );
 }
 
-function EditAnimalDialog({ animal, onSaved }: { animal: Animal; onSaved(): Promise<void> }) {
+function EditAnimalDialog({ animal, sales, onSaved }: { animal: Animal; sales: SaleRecord[]; onSaved(): Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editStatus, setEditStatus] = useState(animal.status);
+  const sale = sales.length === 1 ? sales[0] : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -535,9 +568,9 @@ function EditAnimalDialog({ animal, onSaved }: { animal: Animal; onSaved(): Prom
     }
   }
 
-  return <Dialog open={open} onOpenChange={setOpen}>
+  return <Dialog open={open} onOpenChange={(value) => { if (value) setEditStatus(animal.status); if (!saving) setOpen(value); }}>
     <DialogTrigger asChild><Button className="detail-edit-button" variant="outline" size="sm"><Pencil /> Edit animal</Button></DialogTrigger>
-    <DialogContent className="add-dialog"><DialogHeader><DialogTitle>Edit animal record</DialogTitle><DialogDescription>Correct profile and purchase information. History entries remain unchanged.</DialogDescription></DialogHeader>
+    <DialogContent className="add-dialog"><DialogHeader><DialogTitle>Edit animal record</DialogTitle><DialogDescription>Correct profile and purchase information. Sale date and price can be recorded or corrected with Sold status.</DialogDescription></DialogHeader>
       <form onSubmit={submit} className="animal-form">
         <FormSection title="Identity & status" icon={<Pencil />}><div className="form-grid">
           <Field label="Replace photo" className="full" hint="Leave blank to keep the current photo"><Input name="photo" type="file" accept="image/*" /></Field>
@@ -545,7 +578,7 @@ function EditAnimalDialog({ animal, onSaved }: { animal: Animal; onSaved(): Prom
           <Field label="Animal name"><Input name="name" defaultValue={animal.name || ""} /></Field>
           <Field label="Animal type *"><Select name="species" defaultValue={animal.species}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Buffalo">Buffalo</SelectItem><SelectItem value="Cow">Cow</SelectItem><SelectItem value="Goat">Goat</SelectItem><SelectItem value="Camel">Camel</SelectItem></SelectContent></Select></Field>
           <Field label="Sex *"><Select name="sex" defaultValue={animal.sex}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Female">Female</SelectItem><SelectItem value="Male">Male</SelectItem></SelectContent></Select></Field>
-          <Field label="Status *"><Select name="status" defaultValue={animal.status}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Active">Active</SelectItem><SelectItem value="Sold">Sold</SelectItem><SelectItem value="Deceased">Deceased</SelectItem></SelectContent></Select></Field>
+          <Field label="Status *"><Select name="status" value={editStatus} onValueChange={(value) => setEditStatus(value as Animal["status"])}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Active">Active</SelectItem><SelectItem value="Sold">Sold</SelectItem><SelectItem value="Deceased">Deceased</SelectItem></SelectContent></Select></Field>
           <Field label="Breed"><Input name="breed" defaultValue={animal.breed || ""} /></Field>
           <Field label="Color / markings"><Input name="color" defaultValue={animal.color || ""} /></Field>
           <Field label="Date of birth"><Input name="dateOfBirth" type="date" defaultValue={animal.dateOfBirth?.slice(0, 10) || ""} /></Field>
@@ -560,6 +593,14 @@ function EditAnimalDialog({ animal, onSaved }: { animal: Animal; onSaved(): Prom
           <Field label="Record source"><Select name="recordSource" defaultValue={animal.recordSource || "Fresh record"}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="WhatsApp">WhatsApp</SelectItem><SelectItem value="Photo">Photo</SelectItem><SelectItem value="Fresh record">Fresh record</SelectItem></SelectContent></Select></Field>
           <Field label="Notes" className="full"><Textarea name="notes" defaultValue={animal.notes || ""} rows={3} /></Field>
         </div></FormSection>
+        {editStatus === "Sold" && <FormSection title="Sale information" icon={<CircleDollarSign />}><div className="form-grid">
+          {sales.length > 1 ? <p className="full" role="alert">Multiple historical sale entries exist. Review the sale history before correcting the amount.</p> : <>
+            {sale && <input type="hidden" name="saleId" value={sale.id} />}
+            <Field label="Sold date *"><Input name="saleDate" type="date" required defaultValue={sale?.saleDate?.slice(0,10) || today()} /></Field>
+            <Field label="Sold price (PKR) *"><Input name="salePrice" type="number" min="0" step="1" required defaultValue={sale?.salePrice ?? ""} /></Field>
+            <p className="full welfare-note">Sale history will be saved together with this profile. Existing buyer and other sale details are preserved.</p>
+          </>}
+        </div></FormSection>}
         <DialogFooter className="sticky-dialog-footer"><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button></DialogFooter>
       </form>
     </DialogContent>
@@ -677,7 +718,7 @@ function AnimalDetailContent({ detail, canEdit, requestedBy, onRefresh }: { deta
     <>
       <SheetHeader className="detail-hero">
         <AnimalPhoto animal={animal} large />
-        <div className="detail-hero-copy"><div><StatusBadge status={animal.status} /><span className="tag-pill">Tag {animal.tagNumber}</span></div><SheetTitle>{animal.name || `${animal.species} ${animal.tagNumber}`}</SheetTitle><SheetDescription>{[animal.breed, animal.sex, animal.location].filter(Boolean).join(" • ") || animal.species}</SheetDescription><div className="detail-actions"><Button className="detail-pdf-button" variant="outline" size="sm" onClick={downloadReport}><FileDown /> Download PDF</Button>{canEdit && <EditAnimalDialog animal={animal} onSaved={onRefresh} />}</div></div>
+        <div className="detail-hero-copy"><div><StatusBadge status={animal.status} /><span className="tag-pill">Tag {animal.tagNumber}</span></div><SheetTitle>{animal.name || `${animal.species} ${animal.tagNumber}`}</SheetTitle><SheetDescription>{[animal.breed, animal.sex, animal.location].filter(Boolean).join(" • ") || animal.species}</SheetDescription><div className="detail-actions"><Button className="detail-pdf-button" variant="outline" size="sm" onClick={downloadReport}><FileDown /> Download PDF</Button>{canEdit && <EditAnimalDialog animal={animal} sales={detail.sales} onSaved={onRefresh} />}</div></div>
       </SheetHeader>
       <div className="detail-body">
         {!canEdit && <div className="read-only-notice"><ShieldCheck /><span><strong>Read-only staff access</strong><small>You can view all records. Only the Owner can add or change information.</small></span></div>}
@@ -693,7 +734,7 @@ function AnimalDetailContent({ detail, canEdit, requestedBy, onRefresh }: { deta
           </TabsContent>
           <TabsContent value="history" className="tab-panel">
             {canEdit && <RecordComposer animalId={animal.id} type="weight" title="Add new weight" icon={<Weight />} onSaved={onRefresh} />}
-            <TimelineList title="Weight history" empty="No weight records yet." items={detail.weights.map((record) => ({ id: record.id, icon: <Weight />, title: `${record.weightKg} kg`, date: formatDate(record.measuredAt), note: record.notes }))} />
+            <TimelineList title="Weight history" empty="No weight records yet." items={detail.weights.map((record) => ({ id: record.id, icon: <Weight />, title: `${record.weightKg} kg`, date: formatDate(record.measuredAt), note: [record.notes, record.createdBy ? `Recorded by ${record.createdBy}` : null, record.createdAt ? `Entered ${new Date(record.createdAt).toLocaleString("en-PK")}` : null].filter(Boolean).join(" • ") }))} />
             {canEdit && <RecordComposer animalId={animal.id} type="health" title="Add health record" icon={<HeartPulse />} onSaved={onRefresh} />}
             <TimelineList title="Health & vaccination" empty="No health records yet." items={detail.health.map((record) => ({ id: record.id, icon: <HeartPulse />, title: `${record.category}: ${record.title}`, date: formatDate(record.eventDate), note: [record.veterinarian, record.nextDueDate ? `Next due ${formatDate(record.nextDueDate)}` : null, record.cost ? formatPKR(record.cost) : null].filter(Boolean).join(" • ") || record.notes }))} />
           </TabsContent>
@@ -701,7 +742,7 @@ function AnimalDetailContent({ detail, canEdit, requestedBy, onRefresh }: { deta
             <FinancialSummary detail={detail} />
             {canEdit && <RecordComposer animalId={animal.id} type="expense" title="Add animal expense" icon={<WalletCards />} onSaved={onRefresh} />}
             <TimelineList title="Expense history" empty="No expenses added yet." items={detail.expenses.map((record) => ({ id: record.id, icon: <CircleDollarSign />, title: `${record.category} — ${formatPKR(record.amount)}`, date: formatDate(record.expenseDate), note: record.notes }))} />
-            {canEdit && animal.status !== "Sold" && <RecordComposer animalId={animal.id} type="sale" title="Mark animal as sold" icon={<CircleDollarSign />} onSaved={onRefresh} />}
+            {canEdit && animal.status !== "Deceased" && detail.sales.length === 0 && <RecordComposer animalId={animal.id} type="sale" title="Mark animal as sold" icon={<CircleDollarSign />} onSaved={onRefresh} />}
             {detail.sales.length > 0 && <TimelineList title="Sale record" empty="" items={detail.sales.map((record) => ({ id: record.id, icon: <CircleDollarSign />, title: `Sold for ${formatPKR(record.salePrice)}`, date: formatDate(record.saleDate), note: [record.buyerName, record.saleWeightKg ? `${record.saleWeightKg} kg` : null, record.buyerPhone].filter(Boolean).join(" • ") }))} />}
           </TabsContent>
         </Tabs>
@@ -727,7 +768,8 @@ function DetailSection({ icon, title, children }: { icon: ReactNode; title: stri
 function FinancialSummary({ detail }: { detail: AnimalDetail }) {
   const expenses = detail.expenses.reduce((sum, record) => sum + record.amount, 0) + detail.health.reduce((sum, record) => sum + (record.cost || 0), 0);
   const sale = detail.sales.reduce((sum, record) => sum + record.salePrice, 0);
-  return <section className="financial-summary"><div><span>Purchase price</span><strong>{formatPKR(detail.animal.purchasePrice)}</strong></div><div><span>Additional expenses</span><strong>{formatPKR(expenses)}</strong></div><div><span>Sale amount</span><strong>{formatPKR(sale)}</strong></div></section>;
+  const profit = detail.animal.status === "Sold" && detail.sales.length === 1 && detail.animal.purchasePrice !== null ? sale - detail.animal.purchasePrice - expenses : null;
+  return <section className="financial-summary"><div><span>Purchase price</span><strong>{formatPKR(detail.animal.purchasePrice)}</strong></div><div><span>Additional expenses</span><strong>{formatPKR(expenses)}</strong></div><div><span>Sale amount</span><strong>{detail.sales.length ? formatPKR(sale) : "—"}</strong></div><div><span>Realized profit / loss</span><strong>{formatPKR(profit)}</strong></div></section>;
 }
 
 function TimelineList({ title, empty, items }: { title: string; empty: string; items: { id: string; icon: ReactNode; title: string; date: string; note: string | null | undefined }[] }) {

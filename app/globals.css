@@ -509,3 +509,32 @@ button { cursor: pointer; }
   .auth-grid .full { grid-column: auto; }
   .detail-actions { flex-wrap: wrap; }
 }
+
+/* Finance and welfare modules: preserve the existing cream / forest palette. */
+.finance-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.finance-grid .stat-card { min-width:0; }
+.finance-grid .stat-card strong { overflow-wrap:anywhere; }
+.welfare-note { font-size:12px; color:#53675d; line-height:1.6; margin:12px 0 0; }
+.welfare-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.welfare-shortcuts button { display:flex; align-items:center; gap:12px; padding:18px; text-align:left; border:1px solid #dfded5; border-radius:15px; background:#fffdf8; color:#23473b; }
+.welfare-shortcuts button div { flex:1; min-width:0; }
+.welfare-shortcuts strong,.welfare-shortcuts small { display:block; }
+.welfare-shortcuts small { color:#66786f; font-size:12px; margin-top:4px; }
+.welfare-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:18px; }
+.welfare-metrics>div { background:#f5f3eb; padding:16px; border:1px solid #e5e1d6; border-radius:12px; min-width:0; }
+.welfare-metrics small,.welfare-metrics strong { display:block; }
+.welfare-metrics small { color:#65736c; font-size:12px; }
+.welfare-metrics strong { color:#173f35; margin-top:6px; font-size:20px; overflow-wrap:anywhere; }
+.welfare-filter { display:flex; gap:10px; align-items:center; margin-bottom:16px; flex-wrap:wrap; }
+.welfare-filter input { flex:1; min-width:180px; }
+.welfare-filter select,.welfare-fields select { min-height:38px; border:1px solid #d7ded6; border-radius:8px; background:#fff; color:#24443a; padding:8px; max-width:100%; width:100%; }
+.welfare-filter select { width:auto; }
+.welfare-table-wrap { overflow-x:auto; }
+.welfare-table { border-collapse:collapse; width:100%; font-size:13px; text-align:left; min-width:640px; }
+.welfare-table th,.welfare-table td { border-bottom:1px solid #e9e5dc; padding:12px 8px; vertical-align:middle; }
+.welfare-table th { color:#63746c; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+.welfare-table td small { display:block; color:#65736c; margin-top:4px; }
+.welfare-fields { border:0; padding:0; min-width:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.welfare-fields label { display:grid; gap:6px; font-size:12px; color:#26463b; }
+.welfare-full { grid-column:1/-1; }
+@media(max-width:700px){ .finance-grid,.welfare-shortcuts { grid-template-columns:1fr; } .welfare-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .welfare-fields { grid-template-columns:1fr; } }

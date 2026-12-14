@@ -20,11 +20,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     admin.from("sale_records").select("*").eq("animal_id", id).eq("farm_id", user.farmId).order("sale_date", { ascending: false }),
     admin.from("attachments").select("*").eq("animal_id", id).eq("farm_id", user.farmId).order("uploaded_at", { ascending: false }),
   ]);
+  const failed = [weightsResult, healthResult, expensesResult, salesResult, filesResult].find(result => result.error);
+  if (failed) return Response.json({ error: "Animal history could not be loaded." }, { status: 500 });
   const files = filesResult.data || [];
 
   return Response.json({
     animal: mapAnimal(animal, await signedFileUrl(animal.photo_path)),
-    weights: (weightsResult.data || []).map((row) => ({ id: row.id, weightKg: row.weight_kg, measuredAt: row.measured_at, notes: row.notes })),
+    weights: (weightsResult.data || []).map((row) => ({ id: row.id, weightKg: row.weight_kg, measuredAt: row.measured_at, notes: row.notes, createdBy: row.created_by_email, createdAt: row.created_at })),
     health: (healthResult.data || []).map((row) => ({ id: row.id, category: row.category, title: row.title, eventDate: row.event_date, veterinarian: row.veterinarian, cost: row.cost, nextDueDate: row.next_due_date, notes: row.notes })),
     expenses: (expensesResult.data || []).map((row) => ({ id: row.id, category: row.category, amount: row.amount, expenseDate: row.expense_date, notes: row.notes })),
     sales: (salesResult.data || []).map((row) => ({ id: row.id, saleDate: row.sale_date, salePrice: row.sale_price, saleWeightKg: row.sale_weight_kg, buyerName: row.buyer_name, buyerPhone: row.buyer_phone, notes: row.notes })),
@@ -64,6 +66,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { data: duplicate } = await admin.from("animals").select("id").eq("farm_id", user.farmId).eq("tag_number", tagNumber).neq("id", id).maybeSingle();
   if (duplicate) return Response.json({ error: "This tag number already exists." }, { status: 409 });
 
+  const saleDate = textValue(data, "saleDate");
+  const salePriceText = textValue(data, "salePrice");
+  const salePrice = numberValue(data, "salePrice");
+  if ((saleDate || salePriceText) && (!saleDate || !/^\d{4}-\d{2}-\d{2}$/.test(saleDate) || salePrice === null || !Number.isSafeInteger(salePrice) || salePrice < 0 || status !== "Sold")) {
+    return Response.json({ error: "Enter a valid sale date and whole PKR sale price with Sold status." }, { status: 400 });
+  }
+  const sale = saleDate && salePrice !== null ? { saleDate, salePrice, saleId: textValue(data, "saleId") } : null;
   const photo = data.get("photo");
   const storedPhoto = photo instanceof File && photo.size > 0 ? await uploadAnimalFile(photo, user.farmId, id, "photos") : null;
   const now = new Date().toISOString();
@@ -76,9 +85,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     ...(storedPhoto ? { photo_path: storedPhoto.path, photo_name: storedPhoto.name } : {}),
     updated_at: now,
   };
-  const { data: updated, error } = await admin.from("animals").update(updates).eq("id", id).eq("farm_id", user.farmId).select("*").single();
-  if (error || !updated) return Response.json({ error: error?.message || "Animal could not be updated." }, { status: 500 });
-  if (storedPhoto && existing.photo_path) await admin.storage.from("animal-files").remove([existing.photo_path]);
-  await admin.from("activity_logs").insert({ farm_id: user.farmId, actor_id: user.id, actor_email: user.email, action: "animal.updated", entity_type: "animal", entity_id: id, details: { tagNumber } });
+  const { data: updated, error } = await admin.rpc("livestock_edit_animal", { p_farm: user.farmId, p_animal: id, p_actor: user.id, p_email: user.email, p_updates: updates, p_sale: sale });
+  if (error || !updated) {
+    if (storedPhoto) await admin.storage.from("animal-files").remove([storedPhoto.path]);
+    return Response.json({ error: error?.message || "Animal could not be updated." }, { status: 400 });
+  }
+  if (storedPhoto && existing.photo_path && existing.photo_path !== storedPhoto.path) await admin.storage.from("animal-files").remove([existing.photo_path]);
   return Response.json({ animal: mapAnimal(updated, await signedFileUrl(updated.photo_path)) });
 }
